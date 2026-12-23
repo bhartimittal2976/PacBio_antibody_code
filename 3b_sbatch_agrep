@@ -1,0 +1,13 @@
+#!/bin/bash
+#
+#SBATCH --cpus-per-task=1
+#SBATCH --job-name=agrep
+#
+
+/mnt/lustre/RDS-ephemeral/jarman/projects/IMBIN028_PacBio_Gallus/TPI_KR_ENQ-5235_A_02_Batch_25_11_2022/Project_Analysis/pipeline_processing/all_samples/clusMSA_resultsALL_all_samples_AA/sixFrames/primer_alignment/agrep_primer_alignment.sh \
+  Heavy_igMATpassAbs_nucleotides_tab \
+  single_cell_Ab_primers.tab \
+  5
+
+
+

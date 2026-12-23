@@ -1,0 +1,89 @@
+
+######  FINAL PIPELINE ================================================================================================================
+
+### Step 1. Ran igblast and igMAT on All_samples - using -s option that allows fasta input not fastq
+# From: /mnt/lustre/RDS-ephemeral/jarman/projects/IMBIN028_PacBio_Gallus/TPI_KR_ENQ-5235_A_02_Batch_25_11_2022/Project_Analysis/pipeline_processing/
+cat sbatch_igblast_all_samples
+	#!/bin/bash
+	#SBATCH --cpus-per-task=1
+	#SBATCH --job-name=wholerep
+	/mnt/lustre/RDS-ephemeral/jarman/projects/IMBIN028_PacBio_Gallus/TPI_KR_ENQ-5235_A_02_Batch_25_11_2022/project_analysis/pipeline_processing/igblast_all_samples.sh \
+	  -q /mnt/lustre/RDS-ephemeral/jarman/projects/IMBIN028_PacBio_Gallus/TPI_KR_ENQ-5235_A_02_Batch_25_11_2022/project_analysis/pipeline_processing/all_samples/ \
+	  -s YES
+# Runs igblast_all_samples.sh
+
+
+### Sep 2. Run  igmat on all 6 frames (sixframes/) ===============================================================
+### From: /mnt/lustre/RDS-ephemeral/jarman/projects/IMBIN028_PacBio_Gallus/TPI_KR_ENQ-5235_A_02_Batch_25_11_2022/Project_Analysis/pipeline_processing/all_samples/clusMSA_resultsALL_all_samples_AA/sixFrames/
+## Run igmat again but on all six frame translations
+# Input: merged_translated_${chainfile%%.*}.fa output of step 1 (before the seqeuences with stop codons are removed) - converted stop codons into 'N' (* to N).
+## Code: 
+cat sbatch_igmat
+	#!/bin/bash
+	#SBATCH --cpus-per-task=1
+	#SBATCH --job-name=igmat
+	/mnt/lustre/RDS-ephemeral/jarman/projects/IMBIN028_PacBio_Gallus/TPI_KR_ENQ-5235_A_02_Batch_25_11_2022/project_analysis/pipeline_processing/all_samples/clusMSA_resultsALL_all_samples_AA/sixFrames/igmat.sh
+# Runs igmat.sh
+
+
+### Step 3. Primer Alignment: make missmatch tables
+ ## From: /mnt/lustre/RDS-ephemeral/jarman/projects/IMBIN028_PacBio_Gallus/TPI_KR_ENQ-5235_A_02_Batch_25_11_2022/Project_Analysis/pipeline_processing/all_samples/clusMSA_resultsALL_all_samples_AA/sixFrames/primer_alignment/
+#### run agrep_primer_alignment.sh
+sbatch sbatch_agrep
+# - Creates tables of mismatch numbers for each primer
+# N.B. Need to change mismatch and run for mismatches 1:5, then change Heavy to Light in sequencesFile="Heavy_igMATpassAbs_nucleotides_tab"
+# Results are stored here: .../primer_alignment_results/0MM/, /1MM/ ... /5MM/
+
+### Step 4. Primer Alignment: 1MM minus 0MM, creates prePFM.fasta files ==========================================================
+### From:  /mnt/lustre/RDS-ephemeral/jarman/projects/IMBIN028_PacBio_Gallus/TPI_KR_ENQ-5235_A_02_Batch_25_11_2022/Project_Analysis/pipeline_processing/all_samples/clusMSA_resultsALL_all_samples_AA/sixFrames/primer_alignment/
+#### run 1MM_Only_agrep_primer_alignment.sh
+# - Reruns some of agrep to create 0MM - 1MM 
+# N.B. Need to change Heavy to Light in sequencesFile="Heavy_igMATpassAbs_nucleotides_tab"
+# Results are stored here: .../primer_alignment_results/MMsets/1MM_minus_0MM/Heavy .../Light/
+# N.B.:
+	- For Non-degenerate primers, concatenate +ve strand (_Seq_) and +ve converted Reverse Complement (_RC_)  *pos_compl.fasta pairs into one combined (comb)  prePFM.fasta file
+	- For Degenerate primers, do the same as above, combining all 4 primer with same number into a prePFM but also create non-combined prePFM.fasta files 
+
+### Step 5. Position Frequency Matrix and Sequence Logo =========================================================================
+### From:  /mnt/lustre/RDS-ephemeral/jarman/projects/IMBIN028_PacBio_Gallus/TPI_KR_ENQ-5235_A_02_Batch_25_11_2022/Project_Analysis/pipeline_processing/all_samples/clusMSA_resultsALL_all_samples_AA/sixFrames/primer_alignment/primer_alignment_results/MMsets/1MM_minus_0MM/Heavy/
+# Move all *prePFM.fasta files to PFM
+mkdir PFM
+cp *.PFM.fasta PFM/
+### From: /mnt/lustre/RDS-ephemeral/jarman/projects/IMBIN028_PacBio_Gallus/TPI_KR_ENQ-5235_A_02_Batch_25_11_2022/Project_Analysis/pipeline_processing/all_samples/clusMSA_resultsALL_all_samples_AA/sixFrames/primer_alignment/primer_alignment_results/MMsets/1MM_minus_0MM/Heavy/PFM/
+# Run pfmSeqlogo.r
+cat pfmSeqlogo.r
+	#!/usr/bin/env Rscript
+	### From primer-matching prePFM.fasta files, create Position Frequency Matrices (PFMs) and Sequence Logo plots
+	# setwd="/mnt/lustre/RDS-ephemeral/jarman/projects/IMBIN028_PacBio_Gallus/TPI_KR_ENQ-5235_A_02_Batch_25_11_2022/Project_Analysis/pipeline_processing/all_samples/clusMSA_resultsALL_all_samples_AA/sixFrames/primer_alignment/primer_alignment_results/MMsets/1MM_minus_0MM/Heavy/PFM"
+	
+	#library(readr)
+	library(ggplot2)
+	library(ggseqlogo)
+	library(Biostrings)
+	
+	files <- list.files(pattern="*_prePFM.fasta")
+	
+	for(i in files){
+	  if (!file.size(i) == 0){
+	    filebasename <- tools::file_path_sans_ext(i)
+	    ## Read fasta into a DNAStringSet
+	    raw_seqs <- readDNAStringSet(i)
+	    ## Position Frequency Matrix with Numbers
+	    consensus_raw_baseOnly <- consensusMatrix(raw_seqs, baseOnly=TRUE)
+	    write.csv(consensus_raw_baseOnly, paste0(filebasename,".pfm.csv"))
+	    ## Position Frequency Matrix with Probabilities
+	    consensus_raw_baseOnly_prob <- consensusMatrix(raw_seqs,baseOnly=TRUE,as.prob=TRUE)
+	    write.csv(consensus_raw_baseOnly_prob, paste0(filebasename,".pfm.prob.csv"))
+	    ## Sequence Logo plot from ggseqlogo
+	    glplot2_raw <- ggplot() + geom_logo(consensus_raw_baseOnly, seq_type="dna", method="probability" ) + theme_logo()
+	    glplot2_raw
+	    ggsave(filename=paste0(filebasename,".seqlogo.pdf"), device="pdf")
+	  }
+	}
+# Run R code pfmSeqlogo.r
+./pfmSeqlogo.r
+	- Creates, for files where prePFM.fasta are NOT empty:
+		○ PFM files *.pfm.csv (numbers of seqeunces with each base)
+		○ PFM files *.pfm.prob.csv (percentage of seqeunces with each base)
+		○ Sequence Logo plots *.seqlogo.pdf
+

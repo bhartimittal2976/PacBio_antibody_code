@@ -1,0 +1,10 @@
+#!/bin/bash
+
+#SBATCH --cpus-per-task=1
+#SBATCH --job-name=wholerep
+
+
+/mnt/lustre/RDS-ephemeral/jarman/projects/IMBIN028_PacBio_Gallus/TPI_KR_ENQ-5235_A_02_Batch_25_11_2022/project_analysis/pipeline_processing/igblast_all_samples.sh \
+  -q /mnt/lustre/RDS-ephemeral/jarman/projects/IMBIN028_PacBio_Gallus/TPI_KR_ENQ-5235_A_02_Batch_25_11_2022/project_analysis/pipeline_processing/all_samples/ \
+  -s YES
+
